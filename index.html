@@ -92,6 +92,11 @@
   }
   button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
   input, textarea { font-family: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: #fff; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
 
   /* ---------- サイドバー ---------- */
   .sidebar {
@@ -183,7 +188,8 @@
     display: none; color: var(--text-sub); font-size: 14px;
     line-height: 1; padding: 2px 4px; border-radius: 4px; flex-shrink: 0;
   }
-  .project-item:hover .del-project, .project-item:hover .edit-project, .project-item:hover .archive-project { display: block; }
+  .project-item:hover .del-project, .project-item:hover .edit-project, .project-item:hover .archive-project,
+  .project-item:focus-within .del-project, .project-item:focus-within .edit-project, .project-item:focus-within .archive-project { display: block; }
   .project-item .del-project:hover { color: var(--danger); }
   .project-item .edit-project:hover, .project-item .archive-project:hover { color: var(--accent); }
   .add-project {
@@ -201,7 +207,7 @@
   .daily-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
   .daily-nav input[type="date"] {
     padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--surface); font-size: 14px; outline: none; transition: border-color .15s;
+    background: var(--surface); font-size: 14px; transition: border-color .15s;
   }
   .daily-nav input[type="date"]:focus { border-color: var(--accent); }
   .daily-nav button {
@@ -240,7 +246,7 @@
   .todo-form input {
     flex: 1; padding: 13px 16px; border-radius: var(--radius);
     border: 1px solid var(--border); background: var(--surface); font-size: 14.5px;
-    outline: none; box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s;
+    box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s;
   }
   .todo-form input:focus { border-color: var(--accent); }
   .todo-form input::placeholder { color: var(--text-sub); }
@@ -307,13 +313,14 @@
     color: var(--text-sub); font-size: 15px; line-height: 1; padding: 4px 6px;
     border-radius: 6px; flex-shrink: 0; opacity: 0; transition: opacity .15s, color .15s;
   }
-  .todo-item:hover .del, .todo-item:hover .edit { opacity: 1; }
+  .todo-item:hover .del, .todo-item:hover .edit,
+  .todo-item:focus-within .del, .todo-item:focus-within .edit { opacity: 1; }
   .todo-item .del:hover { color: var(--danger); }
   .todo-item .edit:hover { color: var(--accent); }
 
   .edit-input {
     flex: 1; min-width: 0; font-size: inherit; padding: 3px 8px; border-radius: 6px;
-    border: 1.5px solid var(--accent); background: var(--surface-2); outline: none;
+    border: 1.5px solid var(--accent); background: var(--surface-2);
     resize: none; overflow: hidden; line-height: 1.5; display: block;
   }
 
@@ -342,7 +349,7 @@
   .block-add input {
     width: 100%; padding: 10px 14px; margin-top: 8px; border-radius: var(--radius);
     border: 1.5px dashed var(--border); background: transparent; font-size: 13.5px;
-    color: var(--text); outline: none; transition: border-color .15s, background .15s;
+    color: var(--text); transition: border-color .15s, background .15s;
   }
   .block-add[data-pos="top"] input { margin-top: 0; margin-bottom: 10px; }
   .block-add input:focus { border-color: var(--accent); background: var(--surface); }
@@ -366,6 +373,21 @@
   }
   .toast .toast-undo:hover { opacity: .75; }
 
+  .main, .project-list { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+  /* ホバーが使えない端末（タッチ）では操作ボタンを常時表示する */
+  @media (hover: none) {
+    .todo-item .del, .todo-item .edit { opacity: .55; }
+    .project-item .del-project, .project-item .edit-project, .project-item .archive-project { display: block; }
+  }
+  /* タッチ端末ではタップ領域を広げる */
+  @media (pointer: coarse) {
+    .todo-item .checkbox { width: 26px; height: 26px; }
+    .todo-item .del, .todo-item .edit { padding: 9px 10px; font-size: 17px; }
+    .project-item .del-project, .project-item .edit-project, .project-item .archive-project { padding: 8px 6px; font-size: 15px; }
+    .proj-block-header .blk-btn { padding: 8px; }
+  }
+
   @media (max-width: 640px) {
     body { flex-direction: column; overflow: auto; }
     .sidebar { width: 100%; margin-left: 0 !important; border-right: none; border-bottom: 1px solid var(--border); transition: none; }
@@ -377,22 +399,22 @@
 </head>
 <body>
 
-<aside class="sidebar">
-  <h1><span class="logo">✓</span>TODO<button class="theme-toggle" id="themeBtn" title="テーマ切り替え">🌙</button><button class="theme-toggle" id="sidebarCloseBtn" title="サイドバーを閉じる">◀</button></h1>
+<aside class="sidebar" aria-label="プロジェクト一覧">
+  <h1><span class="logo" aria-hidden="true">✓</span>TODO<button class="theme-toggle" id="themeBtn" title="テーマ切り替え" aria-label="テーマ切り替え">🌙</button><button class="theme-toggle" id="sidebarCloseBtn" title="サイドバーを閉じる" aria-label="サイドバーを閉じる">◀</button></h1>
   <div class="sidebar-label">プロジェクト</div>
   <div class="project-list" id="projectList"></div>
   <button class="add-project" id="addProjectBtn">＋ プロジェクトを追加</button>
   
   <div class="daily-section">
-    <div class="project-item daily-tab" id="dailyTab" title="日付ごとの完了タスクを表示">
-      <span class="dot"></span><span class="name">完了ログ</span>
+    <div class="project-item daily-tab" id="dailyTab" title="日付ごとの完了タスクを表示" role="button" tabindex="0">
+      <span class="dot" aria-hidden="true"></span><span class="name">完了ログ</span>
       <span class="count" id="dailyTodayCount" hidden>0</span>
     </div>
   </div>
   
   <div class="archive-section" id="archiveSection" hidden>
-    <div class="project-item archive-tab" id="archiveTab">
-      <span class="dot"></span><span class="name">アーカイブ</span>
+    <div class="project-item archive-tab" id="archiveTab" role="button" tabindex="0">
+      <span class="dot" aria-hidden="true"></span><span class="name">アーカイブ</span>
       <span class="count" id="archiveCount">0</span>
     </div>
   </div>
@@ -405,7 +427,7 @@
 </aside>
 
 <div class="sidebar-resizer" id="sidebarResizer" title="ドラッグで幅を調整（ダブルクリックでリセット）"></div>
-<button class="sidebar-open-btn" id="sidebarOpenBtn" title="サイドバーを開く">☰</button>
+<button class="sidebar-open-btn" id="sidebarOpenBtn" title="サイドバーを開く" aria-label="サイドバーを開く">☰</button>
 
 <main class="main">
   <div class="main-inner" id="mainInner">
@@ -415,11 +437,11 @@
     </div>
 
     <form class="todo-form" id="todoForm">
-      <input type="text" id="todoInput" placeholder="タスクを入力して Enter で一番上に追加" autocomplete="off" maxlength="200">
-      <div class="color-picker" id="colorPicker">
-        <button type="button" class="color-swatch selected" data-color="white" title="白色"></button>
-        <button type="button" class="color-swatch" data-color="red" title="赤色"></button>
-        <button type="button" class="color-swatch" data-color="yellow" title="黄色"></button>
+      <input type="text" id="todoInput" placeholder="タスクを入力して Enter で一番上に追加" aria-label="新しいタスクを一番上に追加" autocomplete="off" maxlength="200">
+      <div class="color-picker" id="colorPicker" role="group" aria-label="新しいタスクの色">
+        <button type="button" class="color-swatch selected" data-color="white" title="白色" aria-label="白色" aria-pressed="true"></button>
+        <button type="button" class="color-swatch" data-color="red" title="赤色" aria-label="赤色" aria-pressed="false"></button>
+        <button type="button" class="color-swatch" data-color="yellow" title="黄色" aria-label="黄色" aria-pressed="false"></button>
       </div>
       <button type="submit">追加</button>
     </form>
@@ -429,11 +451,11 @@
       <ul class="todo-list" id="activeList"></ul>
       <div class="empty" id="activeEmpty">タスクはありません 🎉</div>
       <form class="block-add" id="bottomAddForm">
-        <input type="text" id="bottomAddInput" placeholder="＋ 一番下にタスクを追加" autocomplete="off" maxlength="200">
+        <input type="text" id="bottomAddInput" placeholder="＋ 一番下にタスクを追加" aria-label="一番下にタスクを追加" autocomplete="off" maxlength="200">
       </form>
 
-      <div class="section-title toggle" id="doneToggle">
-        <span class="chev">▼</span> 完了済み <span class="badge" id="doneCount">0</span>
+      <div class="section-title toggle" id="doneToggle" role="button" tabindex="0">
+        <span class="chev" aria-hidden="true">▼</span> 完了済み <span class="badge" id="doneCount">0</span>
       </div>
       <ul class="todo-list" id="doneList"></ul>
     </div>
@@ -442,9 +464,9 @@
 
     <div id="dailyView">
       <div class="daily-nav">
-        <button type="button" id="dailyPrev" title="前の日">◀</button>
-        <input type="date" id="dailyDateInput">
-        <button type="button" id="dailyNext" title="次の日">▶</button>
+        <button type="button" id="dailyPrev" title="前の日" aria-label="前の日">◀</button>
+        <input type="date" id="dailyDateInput" aria-label="日付を選択">
+        <button type="button" id="dailyNext" title="次の日" aria-label="次の日">▶</button>
         <button type="button" id="dailyTodayBtn">今日</button>
       </div>
       <ul class="todo-list" id="dailyList"></ul>
@@ -453,7 +475,7 @@
   </div>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
@@ -516,6 +538,16 @@
     if (className) el.className = className;
     if (innerHTML) el.innerHTML = innerHTML;
     return el;
+  }
+
+  // divベースのクリック可能要素をキーボード（Enter / Space）でも操作できるようにする
+  function makeKeyboardClickable(el) {
+    if (!el.hasAttribute("role")) el.setAttribute("role", "button");
+    if (!el.hasAttribute("tabindex")) el.tabIndex = 0;
+    el.addEventListener("keydown", e => {
+      if (e.target !== el) return; // 内包するボタンや編集欄のキー操作には反応しない
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+    });
   }
 
   // テキスト中のURLをリンク化して要素に追加（textContentベースでXSSを回避）
@@ -727,8 +759,10 @@
 
     // 全て表示
     const allRemaining = state.todos.filter(t => !t.done && !archivedIds.has(t.projectId)).length;
-    const allEl = createEl("div", `project-item${state.activeProjectId === ALL_ID ? " active" : ""}`, 
-      `<span class="dot"></span><span class="name">すべて</span>${allRemaining ? `<span class="count">${allRemaining}</span>` : ""}`);
+    const allEl = createEl("div", `project-item${state.activeProjectId === ALL_ID ? " active" : ""}`,
+      `<span class="dot" aria-hidden="true"></span><span class="name">すべて</span>${allRemaining ? `<span class="count">${allRemaining}</span>` : ""}`);
+    if (state.activeProjectId === ALL_ID) allEl.setAttribute("aria-current", "true");
+    makeKeyboardClickable(allEl);
     allEl.addEventListener("click", () => { state.activeProjectId = ALL_ID; render(); });
     els.projectList.appendChild(allEl);
 
@@ -781,6 +815,7 @@
     active.forEach(t => els.activeList.appendChild(todoEl(t)));
 
     els.doneToggle.classList.toggle("collapsed", state.doneCollapsed);
+    els.doneToggle.setAttribute("aria-expanded", String(!state.doneCollapsed));
     els.doneList.innerHTML = "";
     if (!state.doneCollapsed) done.forEach(t => els.doneList.appendChild(todoEl(t)));
   }
@@ -859,9 +894,10 @@
       block.classList.add("dragging");
     });
     header.addEventListener("dragend", () => { dragProjectId = null; block.classList.remove("dragging"); });
-    header.innerHTML = `<span class="dot"></span><span class="name"></span><span class="badge">残り ${active.length}</span>` + 
-      (isArchive ? `<button class="blk-btn unarchive" title="アーカイブを解除">↥</button><button class="blk-btn del" title="プロジェクトを削除">✕</button>` : "");
+    header.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="name"></span><span class="badge">残り ${active.length}</span>` +
+      (isArchive ? `<button class="blk-btn unarchive" title="アーカイブを解除" aria-label="アーカイブを解除">↥</button><button class="blk-btn del" title="プロジェクトを削除" aria-label="プロジェクトを削除">✕</button>` : "");
     header.querySelector(".name").textContent = p.name;
+    makeKeyboardClickable(header);
     header.addEventListener("click", () => { state.activeProjectId = p.id; render(); });
     
     if (isArchive) {
@@ -872,7 +908,7 @@
 
     const makeAddRow = atTop => {
       const label = active.length ? (atTop ? "＋ 一番上にタスクを追加" : "＋ 一番下にタスクを追加") : "＋ タスクを追加";
-      const addRow = createEl("form", "block-add", `<input type="text" placeholder="${label}" autocomplete="off" maxlength="200">`);
+      const addRow = createEl("form", "block-add", `<input type="text" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="200">`);
       addRow.dataset.pos = atTop ? "top" : "bottom";
       addRow.addEventListener("submit", e => {
         e.preventDefault();
@@ -901,7 +937,9 @@
 
     if (done.length) {
       const opened = expandedDone.has(p.id);
-      const toggle = createEl("div", `section-title toggle${opened ? "" : " collapsed"}`, `<span class="chev">▼</span> 完了済み <span class="badge">${done.length}</span>`);
+      const toggle = createEl("div", `section-title toggle${opened ? "" : " collapsed"}`, `<span class="chev" aria-hidden="true">▼</span> 完了済み <span class="badge">${done.length}</span>`);
+      toggle.setAttribute("aria-expanded", String(opened));
+      makeKeyboardClickable(toggle);
       toggle.addEventListener("click", () => { opened ? expandedDone.delete(p.id) : expandedDone.add(p.id); render(); });
       block.appendChild(toggle);
       
@@ -935,10 +973,12 @@
   function projectItem(p) {
     const remaining = state.todos.filter(t => t.projectId === p.id && !t.done).length;
     const el = createEl("div", `project-item${p.id === state.activeProjectId ? " active" : ""}`,
-      `<span class="dot"></span><span class="name"></span>${remaining ? `<span class="count">${remaining}</span>` : ""}` +
-      `<button class="edit-project" title="名前を変更">✎</button><button class="archive-project" title="アーカイブ">↧</button><button class="del-project" title="プロジェクトを削除">✕</button>`
+      `<span class="dot" aria-hidden="true"></span><span class="name"></span>${remaining ? `<span class="count">${remaining}</span>` : ""}` +
+      `<button class="edit-project" title="名前を変更" aria-label="名前を変更">✎</button><button class="archive-project" title="アーカイブ" aria-label="アーカイブ">↧</button><button class="del-project" title="プロジェクトを削除" aria-label="プロジェクトを削除">✕</button>`
     );
     el.querySelector(".name").textContent = p.name;
+    if (p.id === state.activeProjectId) el.setAttribute("aria-current", "true");
+    makeKeyboardClickable(el);
     
     const startRename = () => {
       el.draggable = false;
@@ -973,11 +1013,13 @@
   function todoEl(t) {
     const color = TODO_COLORS.includes(t.color) ? t.color : "white";
     const li = createEl("li", `todo-item${t.done ? " done" : ""}${color !== "white" ? ` c-${color}` : ""}`,
-      `<button class="checkbox" title="${t.done ? "未完了に戻す" : "完了にする"}">${t.done ? "✓" : ""}</button><span class="title"></span>` +
-      `<span class="item-colors">${TODO_COLORS.map(c => `<button class="color-swatch${c === color ? " selected" : ""}" data-color="${c}" title="${{white:"白色",red:"赤色",yellow:"黄色"}[c]}"></button>`).join("")}</span>` +
-      `<button class="edit" title="タスク名を編集">✎</button><button class="del" title="削除">✕</button>`
+      `<button class="checkbox" title="${t.done ? "未完了に戻す" : "完了にする"}" aria-pressed="${t.done}">${t.done ? "✓" : ""}</button><span class="title"></span>` +
+      `<span class="item-colors" role="group" aria-label="タスクの色">${TODO_COLORS.map(c => `<button class="color-swatch${c === color ? " selected" : ""}" data-color="${c}" title="${{white:"白色",red:"赤色",yellow:"黄色"}[c]}" aria-label="${{white:"白色",red:"赤色",yellow:"黄色"}[c]}" aria-pressed="${c === color}"></button>`).join("")}</span>` +
+      `<button class="edit" title="タスク名を編集" aria-label="タスク名を編集">✎</button><button class="del" title="削除" aria-label="削除">✕</button>`
     );
     appendLinkified(li.querySelector(".title"), t.title);
+    // タスク名はユーザー入力なのでinnerHTMLに埋め込まず属性として安全に設定する
+    li.querySelector(".checkbox").setAttribute("aria-label", `${t.done ? "未完了に戻す" : "完了にする"}: ${t.title}`);
 
     li.querySelectorAll(".item-colors .color-swatch").forEach(btn => {
       // 編集中の入力欄からフォーカスを奪わない（blurで編集が確定してしまうのを防ぐ）
@@ -988,7 +1030,10 @@
         t.color = btn.dataset.color;
         li.classList.remove("c-red", "c-yellow");
         if (t.color !== "white") li.classList.add(`c-${t.color}`);
-        li.querySelectorAll(".item-colors .color-swatch").forEach(b => b.classList.toggle("selected", b.dataset.color === t.color));
+        li.querySelectorAll(".item-colors .color-swatch").forEach(b => {
+          b.classList.toggle("selected", b.dataset.color === t.color);
+          b.setAttribute("aria-pressed", String(b.dataset.color === t.color));
+        });
         save();
       });
     });
@@ -1037,7 +1082,7 @@
     const project = state.projects.find(p => p.id === t.projectId);
     const color = TODO_COLORS.includes(t.color) ? t.color : "white";
     const li = createEl("li", `todo-item${color !== "white" ? ` c-${color}` : ""}`,
-      `<button class="checkbox" title="未完了に戻す" style="background: var(--accent); border-color: var(--accent);">✓</button><span class="title"><span class="proj-name"></span></span><span class="time"></span>`
+      `<button class="checkbox" title="未完了に戻す" aria-label="未完了に戻す" aria-pressed="true" style="background: var(--accent); border-color: var(--accent);">✓</button><span class="title"><span class="proj-name"></span></span><span class="time"></span>`
     );
     li.querySelector(".proj-name").textContent = (project ? project.name : "（不明）") + " / ";
     appendLinkified(li.querySelector(".title"), t.title);
@@ -1133,6 +1178,7 @@
       state.theme === "auto" ? delete document.documentElement.dataset.theme : (document.documentElement.dataset.theme = state.theme);
       els.themeBtn.textContent = isDark ? "☀️" : "🌙";
       els.themeBtn.title = isDark ? "ライトモードに切り替え" : "ダークモードに切り替え";
+      els.themeBtn.setAttribute("aria-label", els.themeBtn.title);
     };
     els.themeBtn.addEventListener("click", () => { state.theme = resolvedTheme() === "dark" ? "light" : "dark"; applyTheme(); save(); });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
@@ -1178,7 +1224,10 @@
       if (!title) return;
       pushUndo(); addTodo(state.activeProjectId, title, newTaskColor, true);
       els.todoInput.value = "";
-      els.colorPicker.querySelectorAll(".color-swatch").forEach(b => b.classList.toggle("selected", b.dataset.color === "white"));
+      els.colorPicker.querySelectorAll(".color-swatch").forEach(b => {
+        b.classList.toggle("selected", b.dataset.color === "white");
+        b.setAttribute("aria-pressed", String(b.dataset.color === "white"));
+      });
       newTaskColor = "white";
       render();
     });
@@ -1195,7 +1244,12 @@
 
     els.colorPicker.addEventListener("click", e => {
       const btn = e.target.closest(".color-swatch");
-      if (btn) { newTaskColor = btn.dataset.color; els.colorPicker.querySelectorAll(".color-swatch").forEach(b => b.classList.toggle("selected", b.dataset.color === newTaskColor)); }
+      if (!btn) return;
+      newTaskColor = btn.dataset.color;
+      els.colorPicker.querySelectorAll(".color-swatch").forEach(b => {
+        b.classList.toggle("selected", b.dataset.color === newTaskColor);
+        b.setAttribute("aria-pressed", String(b.dataset.color === newTaskColor));
+      });
     });
 
     $("addProjectBtn").addEventListener("click", () => {
@@ -1206,6 +1260,9 @@
       state.projects.push(p); state.activeProjectId = p.id; render();
     });
 
+    makeKeyboardClickable(els.doneToggle);
+    makeKeyboardClickable(els.archiveTab);
+    makeKeyboardClickable(els.dailyTab);
     els.doneToggle.addEventListener("click", () => { state.doneCollapsed = !state.doneCollapsed; render(); });
     els.archiveTab.addEventListener("click", () => { state.activeProjectId = ARCHIVE_ID; render(); });
 
