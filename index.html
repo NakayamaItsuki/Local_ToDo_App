@@ -225,11 +225,13 @@
   .main-inner { max-width: 720px; margin: 0 auto; }
   .main-inner.wide { max-width: 1400px; }
   
-  /* Google Keep風メーソンリー：ブロックの高さに応じて各カラムに詰める */
+  /* Google Keep風メーソンリー：横方向優先で最短カラムにブロックを詰める（JS配置） */
   #allView {
-    columns: 320px;
-    column-gap: 28px;
+    display: flex;
+    gap: 28px;
+    align-items: flex-start;
   }
+  #allView .masonry-col { flex: 1; min-width: 0; }
   .main-header { margin-bottom: 24px; }
   .main-header h2 { font-size: 26px; font-weight: 700; }
   .main-header .meta { color: var(--text-sub); font-size: 13.5px; margin-top: 6px; }
@@ -287,6 +289,8 @@
   .todo-item .checkbox:hover { border-color: var(--accent); }
   .todo-item.done .checkbox { background: var(--accent); border-color: var(--accent); }
   .todo-item .title { flex: 1; font-size: 14.5px; word-break: break-word; }
+  .todo-item .title a { color: var(--accent); word-break: break-all; }
+  .todo-item .title a:hover { color: var(--accent-hover); }
   .todo-item.c-red { background: var(--c-red-bg); border-color: var(--c-red-border); }
   .todo-item.c-yellow { background: var(--c-yellow-bg); border-color: var(--c-yellow-border); }
   .todo-item .item-colors { display: none; gap: 5px; flex-shrink: 0; }
@@ -314,7 +318,7 @@
   }
 
   /* すべて表示：プロジェクトごとのブロック */
-  .proj-block { margin-bottom: 22px; min-width: 0; break-inside: avoid; }
+  .proj-block { margin-bottom: 22px; min-width: 0; }
   .proj-block.dragging { opacity: .45; }
   .proj-block.drop-above { box-shadow: 0 -3px 0 var(--accent); }
   .proj-block.drop-below { box-shadow: 0 3px 0 var(--accent); }
@@ -469,11 +473,13 @@
 
   let startupNotice = null;
   let lastSaveErrorAt = 0;
-  const undoStack = []; 
+  const undoStack = [];
+  const redoStack = [];
   const expandedDone = new Set();
   let focusAddProjectId = null;
   let dragId = null;
   let dragProjectId = null;
+  let masonryCols = 0;
   let newTaskColor = "white";
   let dailyDate = dateKey(Date.now());
   let state = load();
@@ -510,6 +516,26 @@
     if (className) el.className = className;
     if (innerHTML) el.innerHTML = innerHTML;
     return el;
+  }
+
+  // テキスト中のURLをリンク化して要素に追加（textContentベースでXSSを回避）
+  const URL_RE = /https?:\/\/[^\s<>"]+/g;
+  function appendLinkified(el, text) {
+    let last = 0;
+    for (const m of text.matchAll(URL_RE)) {
+      el.append(text.slice(last, m.index));
+      const a = createEl("a");
+      a.href = m[0];
+      a.textContent = m[0];
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.draggable = false;
+      a.addEventListener("click", e => e.stopPropagation());
+      a.addEventListener("dblclick", e => e.stopPropagation());
+      el.append(a);
+      last = m.index + m[0].length;
+    }
+    el.append(text.slice(last));
   }
 
   // ==========================================
@@ -615,17 +641,33 @@
     } catch {}
   }
 
+  function snapshot() {
+    return JSON.parse(JSON.stringify({ projects: state.projects, todos: state.todos, activeProjectId: state.activeProjectId }));
+  }
+
   function pushUndo() {
-    undoStack.push(JSON.parse(JSON.stringify({ projects: state.projects, todos: state.todos, activeProjectId: state.activeProjectId })));
+    undoStack.push(snapshot());
     if (undoStack.length > 50) undoStack.shift();
+    redoStack.length = 0;
   }
 
   function undo() {
     const snap = undoStack.pop();
     if (!snap) return showToast("元に戻せる操作はありません");
+    redoStack.push(snapshot());
     Object.assign(state, snap);
     render();
     showToast("元に戻しました");
+  }
+
+  function redo() {
+    const snap = redoStack.pop();
+    if (!snap) return showToast("やり直せる操作はありません");
+    undoStack.push(snapshot());
+    if (undoStack.length > 50) undoStack.shift();
+    Object.assign(state, snap);
+    render();
+    showToast("やり直しました");
   }
 
   // ==========================================
@@ -743,6 +785,10 @@
     if (!state.doneCollapsed) done.forEach(t => els.doneList.appendChild(todoEl(t)));
   }
 
+  function masonryColCount() {
+    return Math.max(1, Math.floor((els.allView.clientWidth + 28) / (320 + 28)));
+  }
+
   // 「すべて」および「アーカイブ」の描画（重複部分を統合）
   function renderGroupedView(isArchive) {
     const targetProjects = state.projects.filter(p => !!p.archived === isArchive);
@@ -756,7 +802,13 @@
       : (targetTodos.length === 0 ? "タスクを追加して始めましょう" : `全 ${targetTodos.length} 件 ・ 残り ${remaining} 件`);
 
     els.allView.innerHTML = "";
-    targetProjects.forEach(p => els.allView.appendChild(createProjectBlock(p, isArchive)));
+    masonryCols = masonryColCount();
+    const cols = Array.from({ length: masonryCols }, () => els.allView.appendChild(createEl("div", "masonry-col")));
+    // プロジェクト順に、その時点で最も低いカラムへ配置（Google Keep風の横方向優先）
+    targetProjects.forEach(p => {
+      const shortest = cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a));
+      shortest.appendChild(createProjectBlock(p, isArchive));
+    });
 
     if (!isArchive && focusAddProjectId) {
       const { pid, pos } = focusAddProjectId;
@@ -925,8 +977,8 @@
       `<span class="item-colors">${TODO_COLORS.map(c => `<button class="color-swatch${c === color ? " selected" : ""}" data-color="${c}" title="${{white:"白色",red:"赤色",yellow:"黄色"}[c]}"></button>`).join("")}</span>` +
       `<button class="edit" title="タスク名を編集">✎</button><button class="del" title="削除">✕</button>`
     );
-    li.querySelector(".title").textContent = t.title;
-    
+    appendLinkified(li.querySelector(".title"), t.title);
+
     li.querySelectorAll(".item-colors .color-swatch").forEach(btn => {
       // 編集中の入力欄からフォーカスを奪わない（blurで編集が確定してしまうのを防ぐ）
       btn.addEventListener("mousedown", e => e.preventDefault());
@@ -988,7 +1040,7 @@
       `<button class="checkbox" title="未完了に戻す" style="background: var(--accent); border-color: var(--accent);">✓</button><span class="title"><span class="proj-name"></span></span><span class="time"></span>`
     );
     li.querySelector(".proj-name").textContent = (project ? project.name : "（不明）") + " / ";
-    li.querySelector(".title").append(document.createTextNode(t.title));
+    appendLinkified(li.querySelector(".title"), t.title);
     const ct = new Date(t.completedAt);
     li.querySelector(".time").textContent = `${pad(ct.getHours())}:${pad(ct.getMinutes())}`;
     li.querySelector(".checkbox").addEventListener("click", () => { pushUndo(); t.done = false; t.completedAt = null; render(); showToast("未完了に戻しました", true); });
@@ -1101,10 +1153,18 @@
     });
     els.sidebarResizer.addEventListener("dblclick", () => { state.sidebarWidth = 260; applySidebar(); save(); });
 
+    // メーソンリーのカラム数を幅に追従させる（ウィンドウ・サイドバー両方のリサイズに対応）
+    new ResizeObserver(() => {
+      if (![ALL_ID, ARCHIVE_ID].includes(state.activeProjectId)) return;
+      if (masonryColCount() !== masonryCols) renderTodos();
+    }).observe(els.allView);
+
     // ショートカットキー
     document.addEventListener("keydown", e => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !["INPUT", "TEXTAREA"].includes(e.target.tagName)) {
-        e.preventDefault(); undo();
+      if ((e.ctrlKey || e.metaKey) && !["INPUT", "TEXTAREA"].includes(e.target.tagName)) {
+        const k = e.key.toLowerCase();
+        if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+        else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault(); $("exportBtn").click();
