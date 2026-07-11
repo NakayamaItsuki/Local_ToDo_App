@@ -91,7 +91,7 @@
     overflow: hidden;
   }
   button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
-  input { font-family: inherit; color: inherit; }
+  input, textarea { font-family: inherit; color: inherit; }
 
   /* ---------- サイドバー ---------- */
   .sidebar {
@@ -225,9 +225,10 @@
   .main-inner { max-width: 720px; margin: 0 auto; }
   .main-inner.wide { max-width: 1400px; }
   
+  /* Google Keep風メーソンリー：ブロックの高さに応じて各カラムに詰める */
   #allView {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 12px 28px; align-items: start;
+    columns: 320px;
+    column-gap: 28px;
   }
   .main-header { margin-bottom: 24px; }
   .main-header h2 { font-size: 26px; font-weight: 700; }
@@ -288,8 +289,8 @@
   .todo-item .title { flex: 1; font-size: 14.5px; word-break: break-word; }
   .todo-item.c-red { background: var(--c-red-bg); border-color: var(--c-red-border); }
   .todo-item.c-yellow { background: var(--c-yellow-bg); border-color: var(--c-yellow-border); }
-  .todo-item .item-colors { display: flex; gap: 5px; flex-shrink: 0; opacity: 0; transition: opacity .15s; }
-  .todo-item:hover .item-colors { opacity: 1; }
+  .todo-item .item-colors { display: none; gap: 5px; flex-shrink: 0; }
+  .todo-item.editing .item-colors { display: flex; }
   .todo-item .item-colors .color-swatch { width: 14px; height: 14px; border-width: 1.5px; }
   .todo-item[draggable="true"] { cursor: grab; }
   .todo-item.dragging { opacity: .45; }
@@ -309,10 +310,15 @@
   .edit-input {
     flex: 1; min-width: 0; font-size: inherit; padding: 3px 8px; border-radius: 6px;
     border: 1.5px solid var(--accent); background: var(--surface-2); outline: none;
+    resize: none; overflow: hidden; line-height: 1.5; display: block;
   }
 
   /* すべて表示：プロジェクトごとのブロック */
-  .proj-block { margin-bottom: 22px; min-width: 0; }
+  .proj-block { margin-bottom: 22px; min-width: 0; break-inside: avoid; }
+  .proj-block.dragging { opacity: .45; }
+  .proj-block.drop-above { box-shadow: 0 -3px 0 var(--accent); }
+  .proj-block.drop-below { box-shadow: 0 3px 0 var(--accent); }
+  .proj-block-header[draggable="true"] { cursor: grab; }
   .proj-block .section-title { margin: 16px 0 8px; }
   .proj-block-header {
     display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700;
@@ -334,6 +340,7 @@
     border: 1.5px dashed var(--border); background: transparent; font-size: 13.5px;
     color: var(--text); outline: none; transition: border-color .15s, background .15s;
   }
+  .block-add[data-pos="top"] input { margin-top: 0; margin-bottom: 10px; }
   .block-add input:focus { border-color: var(--accent); background: var(--surface); }
   .block-add input::placeholder { color: var(--text-sub); }
 
@@ -404,7 +411,7 @@
     </div>
 
     <form class="todo-form" id="todoForm">
-      <input type="text" id="todoInput" placeholder="タスクを入力して Enter で追加" autocomplete="off" maxlength="200">
+      <input type="text" id="todoInput" placeholder="タスクを入力して Enter で一番上に追加" autocomplete="off" maxlength="200">
       <div class="color-picker" id="colorPicker">
         <button type="button" class="color-swatch selected" data-color="white" title="白色"></button>
         <button type="button" class="color-swatch" data-color="red" title="赤色"></button>
@@ -417,6 +424,9 @@
       <div class="section-title">未完了 <span class="badge" id="activeCount">0</span></div>
       <ul class="todo-list" id="activeList"></ul>
       <div class="empty" id="activeEmpty">タスクはありません 🎉</div>
+      <form class="block-add" id="bottomAddForm">
+        <input type="text" id="bottomAddInput" placeholder="＋ 一番下にタスクを追加" autocomplete="off" maxlength="200">
+      </form>
 
       <div class="section-title toggle" id="doneToggle">
         <span class="chev">▼</span> 完了済み <span class="badge" id="doneCount">0</span>
@@ -481,7 +491,8 @@
     archiveSection: $("archiveSection"), archiveTab: $("archiveTab"), archiveCount: $("archiveCount"),
     dailyView: $("dailyView"), dailyTab: $("dailyTab"), dailyTodayCount: $("dailyTodayCount"),
     dailyDateInput: $("dailyDateInput"), dailyList: $("dailyList"), dailyEmpty: $("dailyEmpty"),
-    colorPicker: $("colorPicker"), sidebarResizer: $("sidebarResizer")
+    colorPicker: $("colorPicker"), sidebarResizer: $("sidebarResizer"),
+    bottomAddForm: $("bottomAddForm"), bottomAddInput: $("bottomAddInput")
   };
 
   // ==========================================
@@ -621,25 +632,32 @@
   // インライン編集用コンポーネント
   // ==========================================
   function inlineEdit(span, current, maxLength, onSave) {
-    const input = createEl("input", "edit-input");
-    input.type = "text";
+    const input = createEl("textarea", "edit-input");
+    input.rows = 1;
     input.value = current;
     input.maxLength = maxLength;
     span.replaceWith(input);
+    // 内容に合わせて高さを自動調整（全文が見えるように折り返す）
+    const fit = () => {
+      input.style.height = "auto";
+      input.style.height = input.scrollHeight + (input.offsetHeight - input.clientHeight) + "px";
+    };
+    fit();
     input.focus();
     input.select();
-    
+    input.addEventListener("input", fit);
+
     let finished = false;
     const finish = commit => {
       if (finished) return;
       finished = true;
-      const v = input.value.trim();
+      const v = input.value.replace(/\n/g, " ").trim();
       if (commit && v && v !== current) onSave(v);
       else render();
     };
 
     input.addEventListener("keydown", e => {
-      if (e.key === "Enter") finish(true);
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
       if (e.key === "Escape") finish(false);
     });
     input.addEventListener("blur", () => finish(true));
@@ -714,6 +732,8 @@
     els.activeCount.textContent = active.length;
     els.doneCount.textContent = done.length;
     els.activeEmpty.style.display = active.length ? "none" : "";
+    // 未完了が無いときは上のフォームと同じ位置になるので下部の追加欄は隠す
+    els.bottomAddForm.style.display = active.length ? "" : "none";
 
     els.activeList.innerHTML = "";
     active.forEach(t => els.activeList.appendChild(todoEl(t)));
@@ -739,7 +759,8 @@
     targetProjects.forEach(p => els.allView.appendChild(createProjectBlock(p, isArchive)));
 
     if (!isArchive && focusAddProjectId) {
-      const input = els.allView.querySelector(`[data-pid="${focusAddProjectId}"] .block-add input`);
+      const { pid, pos } = focusAddProjectId;
+      const input = els.allView.querySelector(`[data-pid="${pid}"] .block-add[data-pos="${pos}"] input`);
       focusAddProjectId = null;
       if (input) input.focus();
     }
@@ -752,19 +773,40 @@
     const done = todos.filter(t => t.done).sort((a, b) => b.completedAt - a.completedAt);
 
     const block = createEl("section", "proj-block");
-    if (!isArchive) {
-      block.dataset.pid = p.id;
-      block.addEventListener("dragover", e => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }});
-      block.addEventListener("drop", e => {
-        if (!dragId) return;
+    if (!isArchive) block.dataset.pid = p.id;
+
+    // タスクのドロップ（プロジェクト移動）と、プロジェクトブロックの並べ替えを受け付ける
+    block.addEventListener("dragover", e => {
+      if (dragId && !isArchive) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; return; }
+      if (dragProjectId && dragProjectId !== p.id) {
+        e.preventDefault(); e.dataTransfer.dropEffect = "move";
+        const r = block.getBoundingClientRect();
+        const before = e.clientY < r.top + r.height / 2;
+        block.classList.toggle("drop-above", before);
+        block.classList.toggle("drop-below", !before);
+      }
+    });
+    block.addEventListener("dragleave", () => block.classList.remove("drop-above", "drop-below"));
+    block.addEventListener("drop", e => {
+      block.classList.remove("drop-above", "drop-below");
+      if (dragId && !isArchive) { e.preventDefault(); moveTodoToProject(dragId, p.id); dragId = null; return; }
+      if (dragProjectId && dragProjectId !== p.id) {
         e.preventDefault();
-        moveTodoToProject(dragId, p.id);
-        dragId = null;
-      });
-    }
+        const r = block.getBoundingClientRect();
+        moveProject(dragProjectId, p.id, e.clientY < r.top + r.height / 2);
+        dragProjectId = null;
+      }
+    });
 
     const header = createEl("div", `proj-block-header${isArchive ? " archived" : ""}`);
-    header.title = "このプロジェクトを開く";
+    header.title = "このプロジェクトを開く（ドラッグで並べ替え）";
+    header.draggable = true;
+    header.addEventListener("dragstart", e => {
+      dragProjectId = p.id;
+      e.dataTransfer.effectAllowed = "move";
+      block.classList.add("dragging");
+    });
+    header.addEventListener("dragend", () => { dragProjectId = null; block.classList.remove("dragging"); });
     header.innerHTML = `<span class="dot"></span><span class="name"></span><span class="badge">残り ${active.length}</span>` + 
       (isArchive ? `<button class="blk-btn unarchive" title="アーカイブを解除">↥</button><button class="blk-btn del" title="プロジェクトを削除">✕</button>` : "");
     header.querySelector(".name").textContent = p.name;
@@ -776,6 +818,25 @@
     }
     block.appendChild(header);
 
+    const makeAddRow = atTop => {
+      const label = active.length ? (atTop ? "＋ 一番上にタスクを追加" : "＋ 一番下にタスクを追加") : "＋ タスクを追加";
+      const addRow = createEl("form", "block-add", `<input type="text" placeholder="${label}" autocomplete="off" maxlength="200">`);
+      addRow.dataset.pos = atTop ? "top" : "bottom";
+      addRow.addEventListener("submit", e => {
+        e.preventDefault();
+        const title = addRow.querySelector("input").value.trim();
+        if (!title) return;
+        pushUndo();
+        addTodo(p.id, title, "white", atTop);
+        focusAddProjectId = { pid: p.id, pos: addRow.dataset.pos };
+        render();
+      });
+      return addRow;
+    };
+
+    // 未完了が無いときは上下の追加位置が同じになるので追加欄は1つだけ表示
+    if (!isArchive && active.length) block.appendChild(makeAddRow(true));
+
     if (active.length) {
       const ul = createEl("ul", "todo-list");
       active.forEach(t => ul.appendChild(todoEl(t)));
@@ -784,19 +845,7 @@
       block.appendChild(createEl("div", "none", todos.length === 0 ? "タスクはありません" : "未完了のタスクはありません 🎉"));
     }
 
-    if (!isArchive) {
-      const addRow = createEl("form", "block-add", `<input type="text" placeholder="＋ タスクを追加" autocomplete="off" maxlength="200">`);
-      addRow.addEventListener("submit", e => {
-        e.preventDefault();
-        const title = addRow.querySelector("input").value.trim();
-        if (!title) return;
-        pushUndo();
-        addTodo(p.id, title);
-        focusAddProjectId = p.id;
-        render();
-      });
-      block.appendChild(addRow);
-    }
+    if (!isArchive) block.appendChild(makeAddRow(false));
 
     if (done.length) {
       const opened = expandedDone.has(p.id);
@@ -879,14 +928,29 @@
     li.querySelector(".title").textContent = t.title;
     
     li.querySelectorAll(".item-colors .color-swatch").forEach(btn => {
-      btn.addEventListener("click", () => { if (btn.dataset.color !== color) { pushUndo(); t.color = btn.dataset.color; render(); }});
+      // 編集中の入力欄からフォーカスを奪わない（blurで編集が確定してしまうのを防ぐ）
+      btn.addEventListener("mousedown", e => e.preventDefault());
+      btn.addEventListener("click", () => {
+        if (btn.dataset.color === t.color) return;
+        pushUndo();
+        t.color = btn.dataset.color;
+        li.classList.remove("c-red", "c-yellow");
+        if (t.color !== "white") li.classList.add(`c-${t.color}`);
+        li.querySelectorAll(".item-colors .color-swatch").forEach(b => b.classList.toggle("selected", b.dataset.color === t.color));
+        save();
+      });
     });
 
     const startEdit = () => {
+      if (li.classList.contains("editing")) return;
       li.draggable = false;
+      li.classList.add("editing");
       inlineEdit(li.querySelector(".title"), t.title, 200, v => { pushUndo(); t.title = v; render(); });
     };
-    li.querySelector(".title").addEventListener("dblclick", startEdit);
+    li.addEventListener("dblclick", e => {
+      if (e.target.closest("button")) return;
+      startEdit();
+    });
     li.querySelector(".edit").addEventListener("click", startEdit);
 
     if (!t.done) {
@@ -901,8 +965,9 @@
       });
       li.addEventListener("dragleave", () => li.classList.remove("drop-above", "drop-below"));
       li.addEventListener("drop", e => {
-        e.preventDefault(); e.stopPropagation(); li.classList.remove("drop-above", "drop-below");
+        li.classList.remove("drop-above", "drop-below");
         if (!dragId || dragId === t.id) return;
+        e.preventDefault(); e.stopPropagation();
         moveTodo(dragId, t.id, e.clientY < li.getBoundingClientRect().top + li.getBoundingClientRect().height / 2);
         dragId = null;
       });
@@ -933,8 +998,9 @@
   // ==========================================
   // アクション操作
   // ==========================================
-  function addTodo(projectId, title, color = "white") {
-    state.todos.push({ id: uid(), projectId, title, done: false, createdAt: Date.now(), completedAt: null, color: TODO_COLORS.includes(color) ? color : "white" });
+  function addTodo(projectId, title, color = "white", atTop = false) {
+    const todo = { id: uid(), projectId, title, done: false, createdAt: Date.now(), completedAt: null, color: TODO_COLORS.includes(color) ? color : "white" };
+    atTop ? state.todos.unshift(todo) : state.todos.push(todo);
   }
 
   function moveTodo(srcId, targetId, before) {
@@ -1050,11 +1116,21 @@
       e.preventDefault();
       const title = els.todoInput.value.trim();
       if (!title) return;
-      pushUndo(); addTodo(state.activeProjectId, title, newTaskColor);
+      pushUndo(); addTodo(state.activeProjectId, title, newTaskColor, true);
       els.todoInput.value = "";
       els.colorPicker.querySelectorAll(".color-swatch").forEach(b => b.classList.toggle("selected", b.dataset.color === "white"));
       newTaskColor = "white";
       render();
+    });
+
+    els.bottomAddForm.addEventListener("submit", e => {
+      e.preventDefault();
+      const title = els.bottomAddInput.value.trim();
+      if (!title) return;
+      pushUndo(); addTodo(state.activeProjectId, title);
+      els.bottomAddInput.value = "";
+      render();
+      els.bottomAddInput.focus();
     });
 
     els.colorPicker.addEventListener("click", e => {
